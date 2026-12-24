@@ -20,6 +20,8 @@
       "M": 1000000
     }
   },
-  "rk4_steps": 400,
-  "time_points": 2000
+  "time_points": 2000,
+  "solver": "DOP853",
+  "rtol": 1e-11,
+  "atol": 1e-13
 }

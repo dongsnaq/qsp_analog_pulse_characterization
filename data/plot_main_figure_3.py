@@ -30,7 +30,7 @@ def main() -> None:
         top = axes[0, column]
         top.plot(reference["t"], reference["ideal"], color="0.85", linewidth=1.5, alpha=0.75, label="ideal")
         top.plot(reference["t"], reference["actual"], color="k", linewidth=2, label="actual")
-        top.plot(reference["t"], reference["estimate"], ":", linewidth=2, label="characterized ($L=100$)")
+        top.plot(reference["t"], reference["estimate"], ":", color="#ff7f0e", linewidth=2, label="characterized ($L=100$)")
         top.set_title(pulse.capitalize())
         top.set_ylabel("Pulse function")
 

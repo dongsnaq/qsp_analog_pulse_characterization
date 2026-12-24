@@ -1,9 +1,13 @@
-"""Noise-free reconstruction at L and 2L. Run: python example_richardson.py --level 10"""
+"""Generate Figure 2, or use --level L to run one Richardson reconstruction."""
 import argparse
 
 import numpy as np
 
-from src.pulse_signal import Pulse_Signal, generate_true_unitaries
+from functools import lru_cache
+
+from data import plot_main_figure_2 as plot
+from src.dop853 import dop853
+from src.pauli_utils import build_first_quadrant_midpoint_grid
 from src.qsp_phase_recovery import QSPPhaseRecoveryFromQuadrant
 from src.signal_reconstruction import SignalReconstructor
 
@@ -20,24 +24,39 @@ def richardson_reconstruction(coarse_phases, fine_phases, T, t, **spline_options
     return 2 * reconstruct(fine_phases) - reconstruct(coarse_phases)
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--level", type=int, default=10, help="Coarse resolution L")
-    L = parser.parse_args().level
-    T = 1.0
-    if L < 5:
+    parser.add_argument("--level", type=int, help="Run only this coarse level and print the errors.")
+    level = parser.parse_args().level
+    if level is not None and level < 5:
         parser.error("Use L >= 5 for the refined midpoint reconstruction.")
-    t = np.linspace(0, T, 2001)
-    pulse = Pulse_Signal(lambda s: np.sin(3 * np.pi * s), T)
+    levels = [level] if level is not None else [10, 15, 20, 24, 30, 40, 50, 60, 70, 80, 90, 100, 150, 200]
+    t = np.linspace(0, 1, 2001)
+    interior = (t >= 0.1) & (t <= 0.9)
 
-    def recover(level):
-        samples = generate_true_unitaries(pulse, level + 1, level,
-                                         n_rk4_per_segment=max(3000, 10 * level))
-        return QSPPhaseRecoveryFromQuadrant(samples, level).run()
+    def pulse(t):
+        return np.sin(3 * np.pi * t)
 
-    coarse, fine = recover(L), recover(2 * L)
-    for refined in (False, True):
-        estimate = richardson_reconstruction(coarse, fine, T, t, avg_to_point=refined)
-        error = np.abs(estimate - pulse.signal(t))
-        interior = (t >= 0.1*T) & (t <= 0.9*T)
-        print("refined" if refined else "direct", error.max(), error[interior].max())
+    @lru_cache(None)
+    def recover(n):
+        omega = n * build_first_quadrant_midpoint_grid(n + 1)
+        return QSPPhaseRecoveryFromQuadrant(dop853(pulse, omega), n).run()
+
+    rows = []
+    for n in levels:
+        row = [n]
+        for refined in (False, True):
+            estimate = richardson_reconstruction(recover(n), recover(2*n), 1, t, avg_to_point=refined)
+            error = np.abs(estimate - pulse(t))
+            row.extend([error.max(), error[interior].max()])
+            if level is not None:
+                print("refined" if refined else "direct", *row[-2:])
+        rows.append(row)
+    if level is None:
+        np.savetxt(plot.DATA, rows, delimiter=",", fmt=["%d"] + ["%.12g"] * 4,
+                   header="L,direct_overall,direct_interior,refined_overall,refined_interior", comments="")
+        plot.main()
+
+
+if __name__ == "__main__":
+    main()
